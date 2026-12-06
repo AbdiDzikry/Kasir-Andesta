@@ -1157,49 +1157,79 @@ export default function SellerDashboard() {
               </label>
             </div>
 
-            <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-6 space-y-4">
-              <h2 className="text-lg font-semibold">Hasil Perhitungan Harga Tunggal</h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-                  <div className="text-xs text-slate-500">Harga Jual Final</div>
-                  <div className="text-2xl font-bold text-emerald-600 mt-1">
+            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">Hasil Perhitungan Harga</h2>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                  1 Harga Tunggal
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+                  <div className="text-xs text-emerald-100 font-medium">Harga Jual Final</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
                     {rp(calcResult.hargaJual)}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(String(Math.round(calcResult.hargaJual)));
+                      showToast("Harga jual disalin!");
+                    }}
+                    className="mt-2 self-start text-[11px] px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white font-medium transition"
+                  >
+                    Copy Harga
+                  </button>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-                  <div className="text-xs text-slate-500">
-                    Harga Coret (Diskon {calcDiskon}%)
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-slate-500 font-medium">Harga Coret</span>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                      -{calcDiskon}%
+                    </span>
                   </div>
-                  <div className="text-2xl font-bold text-slate-800 mt-1">
+                  <div className="text-xl sm:text-2xl font-bold text-slate-400 line-through mt-1">
                     {rp(calcResult.hargaCoret)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-2">
+                    Harga sebelum diskon
                   </div>
                 </div>
               </div>
-              <div className="space-y-2 text-sm border-t border-slate-200 pt-4">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">
-                    Potongan TikTok ({calcResult.tiktokPct}% + Rp1.250)
-                  </span>
-                  <span className="text-rose-600">-{rp(calcResult.adminTikTok)}</span>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+                  <div className="text-xs font-bold text-slate-800">TikTok Shop</div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Potongan ({calcResult.tiktokPct}%)</span>
+                    <span className="text-rose-600 font-medium">-{rp(calcResult.adminTikTok)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold pt-1 border-t border-slate-200">
+                    <span className="text-slate-700">Untung</span>
+                    <span className="text-emerald-600">{rp(calcResult.profitTikTok)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between font-semibold">
-                  <span className="text-slate-700">Profit Bersih TikTok</span>
-                  <span className="text-emerald-600">{rp(calcResult.profitTikTok)}</span>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+                  <div className="text-xs font-bold text-slate-800">Tokopedia</div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Potongan ({feeSettings.tokpedPct}%)</span>
+                    <span className="text-rose-600 font-medium">-{rp(calcResult.adminTokped)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold pt-1 border-t border-slate-200">
+                    <span className="text-slate-700">Untung</span>
+                    <span className="text-sky-600">{rp(calcResult.profitTokped)}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between pt-2 border-t border-slate-200/60">
-                  <span className="text-slate-500">Potongan Tokopedia (~6,5%)</span>
-                  <span className="text-rose-600">-{rp(calcResult.adminTokped)}</span>
-                </div>
-                <div className="flex justify-between font-semibold">
-                  <span className="text-slate-700">Profit Bersih Tokopedia</span>
-                  <span className="text-sky-600">{rp(calcResult.profitTokped)}</span>
-                </div>
-                <div className="pt-3 mt-3 border-t border-slate-200 flex justify-between text-xs">
-                  <span className="text-slate-500">Batas Aman / Break-Even (Profit = Rp0 di TikTok)</span>
-                  <span className="font-bold text-amber-600">
-                    {rp((calcModal + calcKemasan + 1250) / (1 - (includeLogisticsFee ? 0.2681 : 0.18)))}
-                  </span>
-                </div>
+              </div>
+
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs">
+                <span className="text-amber-800 font-medium">Batas Aman (Biar Gak Rugi)</span>
+                <span className="font-bold text-amber-900">
+                  {rp((calcModal + calcKemasan + feeSettings.tiktokFixedFee) / Math.max(0.01, 1 - (feeSettings.tiktokPlatformPct + feeSettings.tiktokDynamicPct + (includeLogisticsFee ? feeSettings.tiktokLogisticsPct : 0) + feeSettings.taxOtherPct) / 100))}
+                </span>
               </div>
             </div>
 
