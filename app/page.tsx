@@ -652,15 +652,15 @@ export default function SellerDashboard() {
               </div>
 
               {/* Visual Charts (Recharts) */}
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6">
                 {/* Chart 1: Grouped Bar Chart Profit TikTok vs Tokopedia */}
-                <div className="col-span-2 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
+                <div className="col-span-1 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 space-y-2 sm:space-y-4">
                   <div>
-                    <h2 className="font-semibold text-slate-900">Perbandingan Untung: TikTok vs Tokopedia</h2>
-                    <p className="text-xs text-slate-500">Top 8 produk aktif dengan margin tertinggi</p>
+                    <h2 className="text-[11px] sm:text-base font-semibold text-slate-900 leading-tight">Untung: TikTok vs Tokped</h2>
+                    <p className="text-[9px] sm:text-xs text-slate-500">Top 8 produk aktif</p>
                   </div>
-                  <div className="w-full" style={{ height: 280 }}>
-                    <ResponsiveContainer width="100%" height={280}>
+                  <div className="w-full h-[140px] sm:h-[280px]">
+                    <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={[...activeItems]
                           .sort((a, b) => b.profitTokped - a.profitTokped)
@@ -685,13 +685,13 @@ export default function SellerDashboard() {
                 </div>
 
                 {/* Chart 2: Donut Chart Kesehatan Stok */}
-                <div className="col-span-2 lg:col-span-1 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
+                <div className="col-span-1 bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 space-y-2 sm:space-y-4">
                   <div>
-                    <h2 className="font-semibold text-slate-900">Kesehatan Stok Gudang</h2>
-                    <p className="text-xs text-slate-500">Distribusi {counts.total} produk</p>
+                    <h2 className="text-[11px] sm:text-base font-semibold text-slate-900 leading-tight">Kesehatan Stok</h2>
+                    <p className="text-[9px] sm:text-xs text-slate-500">{counts.total} produk</p>
                   </div>
-                  <div className="w-full" style={{ height: 240 }}>
-                    <ResponsiveContainer width="100%" height={240}>
+                  <div className="w-full h-[140px] sm:h-[240px]">
+                    <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
                           data={[
@@ -720,14 +720,14 @@ export default function SellerDashboard() {
               </div>
 
               {/* Chart 3: Nilai Aset Modal per Produk & Ringkasan Uang Masuk */}
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-                <div className="col-span-1 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6">
+                <div className="col-span-1 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 space-y-2 sm:space-y-4">
                   <div>
-                    <h2 className="font-semibold text-slate-900">Nilai Aset Stok Terbesar (Modal x Stok)</h2>
-                    <p className="text-xs text-slate-500">Top 6 produk dengan nilai modal tertanam tertinggi</p>
+                    <h2 className="text-[11px] sm:text-base font-semibold text-slate-900 leading-tight">Nilai Aset Stok</h2>
+                    <p className="text-[9px] sm:text-xs text-slate-500">Top 6 modal terbesar</p>
                   </div>
-                  <div className="w-full" style={{ height: 250 }}>
-                    <ResponsiveContainer width="100%" height={250}>
+                  <div className="w-full h-[140px] sm:h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={[...items]
                           .map((i) => ({ name: i.sku, NilaiModal: i.modal * (i.stok ?? 0) }))
@@ -745,10 +745,10 @@ export default function SellerDashboard() {
                   </div>
                 </div>
 
-                <div className="col-span-1 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4 flex flex-col justify-between">
+                <div className="col-span-1 bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-2.5 sm:p-5 space-y-2 sm:space-y-4 flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="font-semibold text-slate-900">Tren Penjualan</h2>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                      <h2 className="text-[11px] sm:text-base font-semibold text-slate-900 leading-tight">Tren Penjualan</h2>
                       <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px]">
                         <button
                           type="button"
