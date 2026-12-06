@@ -68,7 +68,7 @@ const rp = (n: number) =>
   "Rp" + Math.round(n).toLocaleString("id-ID");
 
 export default function SellerDashboard() {
-  const [tab, setTab] = useState<"dashboard" | "inventory" | "calculator" | "sales" | "fees">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "inventory" | "calculator" | "sales" | "fees" | "assets" | "prompt">("dashboard");
 
   // Inventory state
   const [items, setItems] = useState<InventoryItem[]>([]);
