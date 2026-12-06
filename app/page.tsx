@@ -141,19 +141,42 @@ export default function SellerDashboard() {
   useEffect(() => {
     fetch("/api/inventory")
       .then((r) => r.json())
-      .then((d) => setItems(d.items || []));
+      .then((d) => {
+        if (d.items && d.items.length > 0) {
+          setItems(d.items);
+          localStorage.setItem("kasir_andesta_inventory", JSON.stringify(d.items));
+        } else {
+          const saved = localStorage.getItem("kasir_andesta_inventory");
+          if (saved) setItems(JSON.parse(saved));
+        }
+      })
+      .catch(() => {
+        const saved = localStorage.getItem("kasir_andesta_inventory");
+        if (saved) setItems(JSON.parse(saved));
+      });
     fetch("/api/assets")
       .then((r) => r.json())
-      .then((d) => setAssets(d.assets || []));
+      .then((d) => setAssets(d.assets || []))
+      .catch(() => {});
     fetch("/api/sales")
       .then((r) => r.json())
       .then((d) => {
-        setSales(d.sales || []);
+        if (d.sales && d.sales.length > 0) {
+          setSales(d.sales);
+        } else {
+          const savedSales = localStorage.getItem("kasir_andesta_sales");
+          if (savedSales) setSales(JSON.parse(savedSales));
+        }
         setSampleLog(d.sampleLog || "");
+      })
+      .catch(() => {
+        const savedSales = localStorage.getItem("kasir_andesta_sales");
+        if (savedSales) setSales(JSON.parse(savedSales));
       });
     fetch("/api/prompt")
       .then((r) => r.json())
-      .then((d) => setPromptText(d.content || ""));
+      .then((d) => setPromptText(d.content || ""))
+      .catch(() => {});
   }, []);
 
   const filteredItems = useMemo(() => {
@@ -208,15 +231,19 @@ export default function SellerDashboard() {
     e.preventDefault();
     if (!editing) return;
     setSaving(true);
-    const res = await fetch("/api/inventory", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editing),
-    });
-    const data = await res.json();
-    if (data.items) setItems(data.items);
+    const updated = items.map((i) => (i.sku === editing.sku ? editing : i));
+    setItems(updated);
+    localStorage.setItem("kasir_andesta_inventory", JSON.stringify(updated));
+    try {
+      await fetch("/api/inventory", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+    } catch {}
     setSaving(false);
     setEditing(null);
+    showToast(`SKU ${editing.sku} berhasil disimpan!`);
   }
 
   async function handleSaveSale(e: React.FormEvent) {
@@ -304,20 +331,77 @@ export default function SellerDashboard() {
 
   async function handleAddNewSku(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/inventory", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newSku),
-    });
-    const data = await res.json();
-    if (data.error) {
-      showToast(data.error);
+    const skuClean = newSku.sku.trim().toUpperCase();
+    if (!skuClean || !newSku.nama.trim()) return;
+    if (items.some((i) => i.sku.toLowerCase() === skuClean.toLowerCase())) {
+      showToast("SKU sudah ada di inventaris!");
       return;
     }
-    if (data.items) setItems(data.items);
+    const adminTikTok = newSku.hargaJual > 0 ? Math.round(newSku.hargaJual * 0.2681 + 1250) : 0;
+    const profitTikTok = newSku.hargaJual > 0 ? newSku.hargaJual - adminTikTok - newSku.modal - newSku.kemasan : 0;
+    const adminTokped = newSku.hargaJual > 0 ? Math.round(newSku.hargaJual * 0.065) : 0;
+    const profitTokped = newSku.hargaJual > 0 ? newSku.hargaJual - adminTokped - newSku.modal - newSku.kemasan : 0;
+
+    const createdItem: InventoryItem = {
+      sku: skuClean,
+      nama: newSku.nama.trim(),
+      modal: newSku.modal,
+      kemasan: newSku.kemasan,
+      hargaCoret: 0,
+      diskon: "80%",
+      hargaJual: newSku.hargaJual,
+      adminTokped,
+      profitTokped,
+      adminTikTok,
+      profitTikTok,
+      status: newSku.status,
+      terakhirUpdate: new Date().toLocaleDateString("id-ID"),
+      stok: newSku.stok,
+    };
+    const updated = [createdItem, ...items];
+    setItems(updated);
+    localStorage.setItem("kasir_andesta_inventory", JSON.stringify(updated));
+    try {
+      await fetch("/api/inventory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newSku),
+      });
+    } catch {}
     setAddingNew(false);
     setNewSku({ sku: "", nama: "", modal: 0, kemasan: 2500, hargaJual: 0, stok: 10, status: "Draft" });
-    showToast(`SKU ${data.item.sku} berhasil ditambahkan!`);
+    showToast(`SKU ${skuClean} berhasil ditambahkan!`);
+  }
+
+  async function handleImportInventoryCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length <= 1) return;
+    const parsed: InventoryItem[] = lines.slice(1).map((line) => {
+      const cols = line.split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+      return {
+        sku: cols[0] || "",
+        nama: cols[1] || "",
+        modal: Number(cols[2] || 0),
+        kemasan: Number(cols[3] || 0),
+        hargaCoret: Number(cols[4] || 0),
+        diskon: cols[5] || "0%",
+        hargaJual: Number(cols[6] || 0),
+        adminTokped: Number(cols[7] || 0),
+        profitTokped: Number(cols[8] || 0),
+        adminTikTok: Number(cols[9] || 0),
+        profitTikTok: Number(cols[10] || 0),
+        status: cols[11] || "Draft",
+        terakhirUpdate: cols[12] || "",
+        stok: cols[13] !== undefined && cols[13] !== "" ? Number(cols[13]) : 10,
+      };
+    });
+    setItems(parsed);
+    localStorage.setItem("kasir_andesta_inventory", JSON.stringify(parsed));
+    showToast(`${parsed.length} SKU berhasil diimport dari CSV!`);
+    e.target.value = "";
   }
 
   async function openHistory() {
@@ -846,6 +930,15 @@ export default function SellerDashboard() {
               >
                 Riwayat
               </button>
+              <label className="px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 hover:bg-sky-100 text-sky-700 text-sm font-medium whitespace-nowrap transition cursor-pointer">
+                Import CSV
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleImportInventoryCsv}
+                  className="hidden"
+                />
+              </label>
               <button
                 onClick={handleExportCsv}
                 className="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-sm font-medium whitespace-nowrap transition"
