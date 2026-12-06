@@ -892,7 +892,7 @@ export default function SellerDashboard() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
               <input
                 type="text"
                 placeholder="Cari SKU atau nama produk..."
