@@ -82,19 +82,23 @@ export function writeInventory(items: InventoryItem[], logNote?: string) {
       i.stok ?? 10,
     ].join(",")
   );
-  fs.writeFileSync(INVENTORY_CSV_PATH, [header, ...rows].join("\n"), "utf-8");
+  try {
+    fs.writeFileSync(INVENTORY_CSV_PATH, [header, ...rows].join("\n"), "utf-8");
 
-  if (logNote) {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
-      now.getDate()
-    )} ${pad(now.getHours())}:${pad(now.getMinutes())} WIB`;
-    const entry = `[${stamp}] | ${logNote}\n`;
-    const existing = fs.existsSync(HISTORY_TXT_PATH)
-      ? fs.readFileSync(HISTORY_TXT_PATH, "utf-8")
-      : "";
-    fs.writeFileSync(HISTORY_TXT_PATH, entry + existing, "utf-8");
+    if (logNote) {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+        now.getDate()
+      )} ${pad(now.getHours())}:${pad(now.getMinutes())} WIB`;
+      const entry = `[${stamp}] | ${logNote}\n`;
+      const existing = fs.existsSync(HISTORY_TXT_PATH)
+        ? fs.readFileSync(HISTORY_TXT_PATH, "utf-8")
+        : "";
+      fs.writeFileSync(HISTORY_TXT_PATH, entry + existing, "utf-8");
+    }
+  } catch {
+    // Read-only filesystem on Vercel; client persists via localStorage
   }
 }
 
