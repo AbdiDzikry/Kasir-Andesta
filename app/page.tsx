@@ -1087,17 +1087,8 @@ export default function SellerDashboard() {
         {/* TAB 2: CALCULATOR */}
         {tab === "calculator" && (
           <div className="space-y-4">
-            <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-3 text-xs text-sky-800 flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <strong>Hitung Harga Jual:</strong> Masukkan harga beli, biaya packing, dan untung yang Anda mau. Sistem otomatis menghitung harga jual aman agar tidak rugi di TikTok & Tokopedia.
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowFeeSettings(true)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-sky-300 hover:bg-sky-100 text-sky-800 font-semibold whitespace-nowrap transition"
-              >
-                Atur Pajak & Potongan
-              </button>
+            <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-3 text-xs text-sky-800">
+              <strong>Hitung Harga Jual:</strong> Masukkan harga beli, biaya packing, dan untung yang Anda mau. Sistem otomatis menghitung harga jual aman agar tidak rugi di TikTok & Tokopedia.
             </div>
             <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-6 space-y-4">
@@ -1230,6 +1221,119 @@ export default function SellerDashboard() {
                 <span className="font-bold text-amber-900">
                   {rp((calcModal + calcKemasan + feeSettings.tiktokFixedFee) / Math.max(0.01, 1 - (feeSettings.tiktokPlatformPct + feeSettings.tiktokDynamicPct + (includeLogisticsFee ? feeSettings.tiktokLogisticsPct : 0) + feeSettings.taxOtherPct) / 100))}
                 </span>
+              </div>
+            </div>
+
+            {/* Pengaturan Pajak & Potongan (Langsung Tampil) */}
+            <div className="md:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">Pengaturan Pajak & Potongan Platform</h2>
+                  <p className="text-xs text-slate-500">Pilih preset kategori atau ubah persentase potongan sesuai toko Anda</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeeSettings({
+                        tiktokPlatformPct: 10,
+                        tiktokDynamicPct: 8,
+                        tiktokLogisticsPct: 8.81,
+                        taxOtherPct: 0,
+                        tiktokFixedFee: 1250,
+                        tokpedPct: 16.5,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium"
+                  >
+                    TikTok (Rumah & Dapur)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeeSettings({
+                        ...feeSettings,
+                        tokpedPct: 16.5,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-medium"
+                  >
+                    Tokopedia (8.5% + Dinamis 8%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeeSettings({
+                        ...feeSettings,
+                        tokpedPct: 14,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-medium"
+                  >
+                    Shopee (Admin 10% + XTRA 4%)
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Komisi TikTok (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={feeSettings.tiktokPlatformPct}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, tiktokPlatformPct: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Dinamis (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={feeSettings.tiktokDynamicPct}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, tiktokDynamicPct: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Logistik (%)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={feeSettings.tiktokLogisticsPct}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, tiktokLogisticsPct: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Pajak / Lainnya (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={feeSettings.taxOtherPct}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, taxOtherPct: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Proses Tetap (Rp)</label>
+                  <input
+                    type="number"
+                    value={feeSettings.tiktokFixedFee}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, tiktokFixedFee: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Tokped / Shopee (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={feeSettings.tokpedPct}
+                    onChange={(e) => setFeeSettings({ ...feeSettings, tokpedPct: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm"
+                  />
+                </div>
               </div>
             </div>
 
