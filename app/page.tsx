@@ -618,35 +618,35 @@ export default function SellerDashboard() {
           return (
             <div className="space-y-6">
               {/* 4 Kartu Ringkasan Utama */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4">
-                  <div className="text-xs text-slate-500">Total Produk</div>
-                  <div className="text-2xl font-bold mt-1">{counts.total}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                <div className="bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4">
+                  <div className="text-[11px] sm:text-xs text-slate-500">Total Produk</div>
+                  <div className="text-lg sm:text-2xl font-bold mt-0.5 sm:mt-1">{counts.total}</div>
+                  <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 sm:mt-1 truncate">
                     {counts.listing} Aktif • {counts.draft} Draft • {counts.notListing} Belum
                   </div>
                 </div>
-                <div className="bg-white shadow-sm border border-amber-200 rounded-2xl p-4">
-                  <div className="text-xs text-amber-600">Stok Perlu Perhatian</div>
-                  <div className="text-2xl font-bold text-amber-600 mt-1">{stokTipis + stokHabis}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    {stokTipis} menipis • {stokHabis} habis (0 pcs)
+                <div className="bg-white shadow-sm border border-amber-200 rounded-xl sm:rounded-2xl p-3 sm:p-4">
+                  <div className="text-[11px] sm:text-xs text-amber-600">Stok Perhatian</div>
+                  <div className="text-lg sm:text-2xl font-bold text-amber-600 mt-0.5 sm:mt-1">{stokTipis + stokHabis}</div>
+                  <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 sm:mt-1 truncate">
+                    {stokTipis} menipis • {stokHabis} habis
                   </div>
                 </div>
-                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4">
-                  <div className="text-xs text-slate-500">Nilai Aset Stok (Modal)</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">
+                <div className="bg-white shadow-sm border border-slate-200 rounded-xl sm:rounded-2xl p-3 sm:p-4">
+                  <div className="text-[11px] sm:text-xs text-slate-500">Nilai Aset Stok</div>
+                  <div className="text-lg sm:text-2xl font-bold text-slate-900 mt-0.5 sm:mt-1 truncate">
                     {rp(items.reduce((acc, i) => acc + i.modal * (i.stok ?? 0), 0))}
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 sm:mt-1 truncate">
                     {items.reduce((acc, i) => acc + (i.stok ?? 0), 0)} pcs di gudang
                   </div>
                 </div>
-                <div className="bg-white shadow-sm border border-emerald-200 rounded-2xl p-4">
-                  <div className="text-xs text-emerald-600">Total Uang Cair</div>
-                  <div className="text-2xl font-bold text-emerald-600 mt-1">{rp(totalNet)}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    Dari {sales.length} transaksi tercatat
+                <div className="bg-white shadow-sm border border-emerald-200 rounded-xl sm:rounded-2xl p-3 sm:p-4">
+                  <div className="text-[11px] sm:text-xs text-emerald-600">Total Uang Cair</div>
+                  <div className="text-lg sm:text-2xl font-bold text-emerald-600 mt-0.5 sm:mt-1 truncate">{rp(totalNet)}</div>
+                  <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 sm:mt-1 truncate">
+                    {sales.length} transaksi tercatat
                   </div>
                 </div>
               </div>
@@ -674,7 +674,7 @@ export default function SellerDashboard() {
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
-                        <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis width={36} tick={{ fontSize: 9, fill: "#64748b" }} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
                         <Tooltip formatter={(val) => rp(Number(val))} />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         <Bar dataKey="TikTok" fill="#10b981" radius={[4, 4, 0, 0]} />
@@ -702,9 +702,9 @@ export default function SellerDashboard() {
                           dataKey="value"
                           nameKey="name"
                           cx="50%"
-                          cy="50%"
-                          innerRadius={48}
-                          outerRadius={78}
+                          cy="46%"
+                          innerRadius="42%"
+                          outerRadius="70%"
                           paddingAngle={3}
                         >
                           <Cell fill="#10b981" />
@@ -737,7 +737,7 @@ export default function SellerDashboard() {
                       >
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
-                        <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis width={36} tick={{ fontSize: 9, fill: "#64748b" }} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
                         <Tooltip formatter={(val) => rp(Number(val))} />
                         <Bar dataKey="NilaiModal" name="Nilai Modal" fill="#6366f1" radius={[4, 4, 0, 0]} />
                       </BarChart>
@@ -805,18 +805,18 @@ export default function SellerDashboard() {
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                    <div className="bg-slate-50 rounded-xl p-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 pt-1">
+                    <div className="bg-slate-50 rounded-lg px-2 py-1.5 flex sm:block justify-between items-center sm:text-center">
                       <div className="text-[10px] text-slate-500">Omzet</div>
-                      <div className="text-xs font-bold text-slate-900">{rp(totalOmzet)}</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-slate-900">{rp(totalOmzet)}</div>
                     </div>
-                    <div className="bg-rose-50 rounded-xl p-2">
+                    <div className="bg-rose-50 rounded-lg px-2 py-1.5 flex sm:block justify-between items-center sm:text-center">
                       <div className="text-[10px] text-rose-600">Potongan</div>
-                      <div className="text-xs font-bold text-rose-600">-{rp(totalFees)}</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-rose-600">-{rp(totalFees)}</div>
                     </div>
-                    <div className="bg-emerald-50 rounded-xl p-2">
+                    <div className="bg-emerald-50 rounded-lg px-2 py-1.5 flex sm:block justify-between items-center sm:text-center">
                       <div className="text-[10px] text-emerald-700">Uang Cair</div>
-                      <div className="text-xs font-bold text-emerald-700">{rp(totalNet)}</div>
+                      <div className="text-[11px] sm:text-xs font-bold text-emerald-700">{rp(totalNet)}</div>
                     </div>
                   </div>
                 </div>
