@@ -39,3 +39,8 @@ body {
 .animate-fade-slide {
   animation: fadeSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+html, body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
