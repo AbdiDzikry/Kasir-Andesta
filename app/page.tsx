@@ -1,6 +1,21 @@
 ﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+  PieChart,
+  Pie,
+  Cell,
+  AreaChart,
+  Area,
+} from "recharts";
 
 interface InventoryItem {
   sku: string;
@@ -53,12 +68,14 @@ const rp = (n: number) =>
   "Rp" + Math.round(n).toLocaleString("id-ID");
 
 export default function SellerDashboard() {
-  const [tab, setTab] = useState<"inventory" | "calculator" | "assets" | "sales" | "prompt">("inventory");
+  const [tab, setTab] = useState<"dashboard" | "inventory" | "calculator" | "sales" | "fees">("dashboard");
 
   // Inventory state
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [invPage, setInvPage] = useState(1);
+  const PAGE_SIZE = 8;
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [addingNew, setAddingNew] = useState(false);
@@ -73,6 +90,27 @@ export default function SellerDashboard() {
   });
   const [showHistory, setShowHistory] = useState(false);
   const [historyLines, setHistoryLines] = useState<string[]>([]);
+  const [restockItem, setRestockItem] = useState<InventoryItem | null>(null);
+  const [restockQty, setRestockQty] = useState(10);
+  const [restockNewModal, setRestockNewModal] = useState(0);
+
+  // AI Assistant state
+  const [aiOpen, setAiOpen] = useState(false);
+  const [salesChartPeriod, setSalesChartPeriod] = useState<"month" | "year">("month");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiMessages, setAiMessages] = useState<{ role: "user" | "ai"; text: string }[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  // Fee & Tax Settings state
+  const [showFeeSettings, setShowFeeSettings] = useState(false);
+  const [feeSettings, setFeeSettings] = useState({
+    tiktokPlatformPct: 10,
+    tiktokDynamicPct: 8,
+    tiktokLogisticsPct: 8.81,
+    taxOtherPct: 0,
+    tiktokFixedFee: 1250,
+    tokpedPct: 6.5,
+  });
 
   // Bundling state
   const [bundleSkus, setBundleSkus] = useState<string[]>([]);
@@ -139,14 +177,21 @@ export default function SellerDashboard() {
 
   // Calculator math
   const calcResult = useMemo(() => {
-    const tiktokPct = includeLogisticsFee ? 0.2681 : 0.18;
-    const divisor = 1 - tiktokPct;
-    const hargaJual = (calcModal + calcKemasan + calcTargetProfit + 1250) / divisor;
+    const baseTiktokPct =
+      (feeSettings.tiktokPlatformPct +
+        feeSettings.tiktokDynamicPct +
+        (includeLogisticsFee ? feeSettings.tiktokLogisticsPct : 0) +
+        feeSettings.taxOtherPct) /
+      100;
+    const divisor = Math.max(0.01, 1 - baseTiktokPct);
+    const fixedFee = feeSettings.tiktokFixedFee;
+    const hargaJual = (calcModal + calcKemasan + calcTargetProfit + fixedFee) / divisor;
     const diskonDecimal = Math.min(99, Math.max(0, calcDiskon)) / 100;
     const hargaCoret = diskonDecimal < 1 ? hargaJual / (1 - diskonDecimal) : hargaJual;
-    const adminTikTok = hargaJual * tiktokPct + 1250;
+    const adminTikTok = hargaJual * baseTiktokPct + fixedFee;
     const profitTikTok = hargaJual - adminTikTok - calcModal - calcKemasan;
-    const adminTokped = hargaJual * 0.065;
+    const tokpedDecimal = (feeSettings.tokpedPct + feeSettings.taxOtherPct) / 100;
+    const adminTokped = hargaJual * tokpedDecimal;
     const profitTokped = hargaJual - adminTokped - calcModal - calcKemasan;
     return {
       hargaJual,
@@ -155,9 +200,9 @@ export default function SellerDashboard() {
       profitTikTok,
       adminTokped,
       profitTokped,
-      tiktokPct: (tiktokPct * 100).toFixed(2),
+      tiktokPct: (baseTiktokPct * 100).toFixed(2),
     };
-  }, [calcModal, calcKemasan, calcTargetProfit, calcDiskon, includeLogisticsFee]);
+  }, [calcModal, calcKemasan, calcTargetProfit, calcDiskon, includeLogisticsFee, feeSettings]);
 
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
@@ -296,10 +341,106 @@ export default function SellerDashboard() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleRestockSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!restockItem) return;
+    const res = await fetch("/api/inventory/restock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sku: restockItem.sku,
+        qty: restockQty,
+        newModal: restockNewModal > 0 ? restockNewModal : undefined,
+      }),
+    });
+    const data = await res.json();
+    if (data.items) setItems(data.items);
+    setRestockItem(null);
+    showToast(`Restock ${restockItem.sku} +${restockQty} pcs berhasil!`);
+  }
+
+  async function handleCsvSalesUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const csvText = await file.text();
+    const res = await fetch("/api/sales", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csvText }),
+    });
+    const data = await res.json();
+    if (data.sales) {
+      setSales(data.sales);
+      showToast(`${data.imported || 0} transaksi berhasil diimport dari CSV!`);
+    }
+    e.target.value = "";
+  }
+
+  async function handleImageSalesUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const result = String(reader.result || "");
+      const base64 = result.split(",")[1] || "";
+      if (!base64) return;
+      showToast("AI sedang membaca gambar...");
+      const res = await fetch("/api/sales", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: base64, imageMimeType: file.type }),
+      });
+      const data = await res.json();
+      if (data.sales) {
+        setSales(data.sales);
+        setSalesMsg(`Pesanan ${data.record?.orderId || ""} berhasil dibaca AI dari gambar!`);
+        setTimeout(() => setSalesMsg(""), 4000);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  async function handleAskAi(question?: string) {
+    const q = (question ?? aiPrompt).trim();
+    if (!q || aiLoading) return;
+    setAiMessages((prev) => [...prev, { role: "user", text: q }]);
+    if (!question) setAiPrompt("");
+    setAiLoading(true);
+    try {
+      const res = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: q }),
+      });
+      const data = await res.json();
+      setAiMessages((prev) => [
+        ...prev,
+        { role: "ai", text: data.reply || data.error || "Terjadi kesalahan." },
+      ]);
+    } catch {
+      setAiMessages((prev) => [
+        ...prev,
+        { role: "ai", text: "Gagal terhubung ke server AI." },
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   const navItems: { id: typeof tab; label: string; icon: React.ReactNode }[] = [
     {
+      id: "dashboard",
+      label: "Dashboard",
+      icon: (
+        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      ),
+    },
+    {
       id: "inventory",
-      label: "Inventaris & SKU",
+      label: "Barang & Stok",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -308,7 +449,7 @@ export default function SellerDashboard() {
     },
     {
       id: "calculator",
-      label: "Kalkulator Harga",
+      label: "Hitung Harga",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -316,17 +457,8 @@ export default function SellerDashboard() {
       ),
     },
     {
-      id: "assets",
-      label: "Audit Aset",
-      icon: (
-        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      ),
-    },
-    {
       id: "sales",
-      label: "Penjualan",
+      label: "Uang Masuk",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -334,11 +466,11 @@ export default function SellerDashboard() {
       ),
     },
     {
-      id: "prompt",
-      label: "Generator Prompt",
+      id: "fees",
+      label: "Info Potongan",
       icon: (
         <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
         </svg>
       ),
     },
@@ -354,10 +486,10 @@ export default function SellerDashboard() {
             onClick={() => setTab(t.id)}
             title={t.label}
             aria-label={t.label}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 ${
               tab === t.id
-                ? "bg-emerald-500 text-white shadow-sm"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                ? "bg-emerald-500 text-white shadow-md scale-105"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 hover:scale-105"
             }`}
           >
             {t.icon}
@@ -365,26 +497,314 @@ export default function SellerDashboard() {
         ))}
       </aside>
 
-      <main className="max-w-6xl w-full mx-auto px-4 md:pl-24 md:pr-8 py-6 pb-24 md:pb-8 space-y-6">
+      <main className="max-w-[1440px] w-full mx-auto px-4 md:pl-24 md:pr-8 py-6 pb-24 md:pb-8 space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              {tab === "dashboard"
+                ? "Dashboard Toko"
+                : tab === "inventory"
+                ? "Barang & Stok"
+                : tab === "calculator"
+                ? "Hitung Harga Jual"
+                : tab === "sales"
+                ? "Catatan Uang Masuk"
+                : "Informasi Potongan Platform"}
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Kasir Andesta
+            </p>
+          </div>
+        </div>
+        <div key={tab} className="animate-fade-slide space-y-6">
+        {/* TAB 0: DASHBOARD */}
+        {tab === "dashboard" && (() => {
+          const activeItems = items.filter((i) => i.hargaJual > 0);
+          const topProfitItems = [...activeItems]
+            .sort((a, b) => b.profitTokped - a.profitTokped)
+            .slice(0, 6);
+          const maxProfit = Math.max(1, ...topProfitItems.map((i) => i.profitTokped));
+          const totalOmzet = sales.reduce((acc, s) => acc + s.subtotalAfterDiscount, 0);
+          const totalFees = sales.reduce((acc, s) => acc + s.totalFees, 0);
+          const totalNet = sales.reduce((acc, s) => acc + s.netSettlement, 0);
+          const stokAman = items.filter((i) => i.stok >= 5).length;
+          const stokTipis = items.filter((i) => i.stok > 0 && i.stok < 5).length;
+          const stokHabis = items.filter((i) => i.stok <= 0).length;
+
+          return (
+            <div className="space-y-6">
+              {/* 4 Kartu Ringkasan Utama */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4">
+                  <div className="text-xs text-slate-500">Total Produk</div>
+                  <div className="text-2xl font-bold mt-1">{counts.total}</div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    {counts.listing} Aktif • {counts.draft} Draft • {counts.notListing} Belum
+                  </div>
+                </div>
+                <div className="bg-white shadow-sm border border-amber-200 rounded-2xl p-4">
+                  <div className="text-xs text-amber-600">Stok Perlu Perhatian</div>
+                  <div className="text-2xl font-bold text-amber-600 mt-1">{stokTipis + stokHabis}</div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    {stokTipis} menipis • {stokHabis} habis (0 pcs)
+                  </div>
+                </div>
+                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-4">
+                  <div className="text-xs text-slate-500">Nilai Aset Stok (Modal)</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1">
+                    {rp(items.reduce((acc, i) => acc + i.modal * (i.stok ?? 0), 0))}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    {items.reduce((acc, i) => acc + (i.stok ?? 0), 0)} pcs di gudang
+                  </div>
+                </div>
+                <div className="bg-white shadow-sm border border-emerald-200 rounded-2xl p-4">
+                  <div className="text-xs text-emerald-600">Total Uang Cair</div>
+                  <div className="text-2xl font-bold text-emerald-600 mt-1">{rp(totalNet)}</div>
+                  <div className="text-[11px] text-slate-500 mt-1">
+                    Dari {sales.length} transaksi tercatat
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Charts (Recharts) */}
+              <div className="grid lg:grid-cols-3 gap-6">
+                {/* Chart 1: Grouped Bar Chart Profit TikTok vs Tokopedia */}
+                <div className="lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+                  <div>
+                    <h2 className="font-semibold text-slate-900">Perbandingan Untung: TikTok vs Tokopedia</h2>
+                    <p className="text-xs text-slate-500">Top 8 produk aktif dengan margin tertinggi</p>
+                  </div>
+                  <div className="w-full" style={{ height: 280 }}>
+                    <ResponsiveContainer width="100%" height={280}>
+                      <BarChart
+                        data={[...activeItems]
+                          .sort((a, b) => b.profitTokped - a.profitTokped)
+                          .slice(0, 8)
+                          .map((i) => ({
+                            name: i.sku,
+                            TikTok: i.profitTikTok,
+                            Tokopedia: i.profitTokped,
+                          }))}
+                        margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <Tooltip formatter={(val) => rp(Number(val))} />
+                        <Legend wrapperStyle={{ fontSize: 12 }} />
+                        <Bar dataKey="TikTok" fill="#10b981" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="Tokopedia" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Chart 2: Donut Chart Kesehatan Stok */}
+                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+                  <div>
+                    <h2 className="font-semibold text-slate-900">Kesehatan Stok Gudang</h2>
+                    <p className="text-xs text-slate-500">Distribusi {counts.total} produk</p>
+                  </div>
+                  <div className="w-full" style={{ height: 240 }}>
+                    <ResponsiveContainer width="100%" height={240}>
+                      <PieChart>
+                        <Pie
+                          data={[
+                            { name: "Stok Aman", value: stokAman },
+                            { name: "Menipis", value: stokTipis },
+                            { name: "Habis", value: stokHabis },
+                          ]}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={48}
+                          outerRadius={78}
+                          paddingAngle={3}
+                        >
+                          <Cell fill="#10b981" />
+                          <Cell fill="#f59e0b" />
+                          <Cell fill="#ef4444" />
+                        </Pie>
+                        <Tooltip />
+                        <Legend wrapperStyle={{ fontSize: 12 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chart 3: Nilai Aset Modal per Produk & Ringkasan Uang Masuk */}
+              <div className="grid lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+                  <div>
+                    <h2 className="font-semibold text-slate-900">Nilai Aset Stok Terbesar (Modal x Stok)</h2>
+                    <p className="text-xs text-slate-500">Top 6 produk dengan nilai modal tertanam tertinggi</p>
+                  </div>
+                  <div className="w-full" style={{ height: 250 }}>
+                    <ResponsiveContainer width="100%" height={250}>
+                      <BarChart
+                        data={[...items]
+                          .map((i) => ({ name: i.sku, NilaiModal: i.modal * (i.stok ?? 0) }))
+                          .sort((a, b) => b.NilaiModal - a.NilaiModal)
+                          .slice(0, 6)}
+                        margin={{ top: 10, right: 10, left: 10, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                        <Tooltip formatter={(val) => rp(Number(val))} />
+                        <Bar dataKey="NilaiModal" name="Nilai Modal" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-semibold text-slate-900">Tren Penjualan</h2>
+                      <div className="flex gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setSalesChartPeriod("month")}
+                          className={`px-2 py-0.5 rounded-md font-medium ${
+                            salesChartPeriod === "month" ? "bg-white shadow-sm text-slate-900" : "text-slate-500"
+                          }`}
+                        >
+                          Per Bulan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSalesChartPeriod("year")}
+                          className={`px-2 py-0.5 rounded-md font-medium ${
+                            salesChartPeriod === "year" ? "bg-white shadow-sm text-slate-900" : "text-slate-500"
+                          }`}
+                        >
+                          Per Tahun
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">{sales.length} transaksi tercatat</p>
+                  </div>
+                  <div className="w-full" style={{ height: 150 }}>
+                    <ResponsiveContainer width="100%" height={150}>
+                      <AreaChart
+                        data={(() => {
+                          const map = new Map<string, { label: string; Omzet: number; Cair: number }>();
+                          for (const s of sales) {
+                            const parts = (s.orderDate || "").split("/");
+                            const key =
+                              salesChartPeriod === "year"
+                                ? parts[2] || "2026"
+                                : parts.length === 3
+                                ? `${parts[1]}/${parts[2]}`
+                                : s.orderDate || "Lainnya";
+                            const cur = map.get(key) || { label: key, Omzet: 0, Cair: 0 };
+                            cur.Omzet += s.subtotalAfterDiscount;
+                            cur.Cair += s.netSettlement;
+                            map.set(key, cur);
+                          }
+                          return map.size > 0
+                            ? Array.from(map.values())
+                            : [{ label: "Belum ada", Omzet: 0, Cair: 0 }];
+                        })()}
+                        margin={{ top: 5, right: 5, left: 0, bottom: 0 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} />
+                        <YAxis tick={{ fontSize: 10, fill: "#64748b" }} />
+                        <Tooltip formatter={(val) => rp(Number(val))} />
+                        <Area type="monotone" dataKey="Omzet" stroke="#0ea5e9" fill="#e0f2fe" />
+                        <Area type="monotone" dataKey="Cair" stroke="#10b981" fill="#d1fae5" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center pt-1">
+                    <div className="bg-slate-50 rounded-xl p-2">
+                      <div className="text-[10px] text-slate-500">Omzet</div>
+                      <div className="text-xs font-bold text-slate-900">{rp(totalOmzet)}</div>
+                    </div>
+                    <div className="bg-rose-50 rounded-xl p-2">
+                      <div className="text-[10px] text-rose-600">Potongan</div>
+                      <div className="text-xs font-bold text-rose-600">-{rp(totalFees)}</div>
+                    </div>
+                    <div className="bg-emerald-50 rounded-xl p-2">
+                      <div className="text-[10px] text-emerald-700">Uang Cair</div>
+                      <div className="text-xs font-bold text-emerald-700">{rp(totalNet)}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stock Aging (Umur Stok di Gudang) */}
+              <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-semibold text-slate-900">Stock Aging (Umur Stok di Gudang)</h2>
+                    <p className="text-xs text-slate-500">Produk terlama belum ada pergerakan / update stok</p>
+                  </div>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {items.slice(0, 4).map((i) => (
+                    <div key={i.sku} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-mono font-semibold text-emerald-600">{i.sku}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">
+                          {i.stok} pcs
+                        </span>
+                      </div>
+                      <div className="text-xs font-medium text-slate-800 truncate">{i.nama}</div>
+                      <div className="text-[11px] text-slate-500">Update: {i.terakhirUpdate || "-"}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* TAB 1: INVENTORY */}
         {tab === "inventory" && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-800">
+              <strong>Barang & Stok:</strong> Pantau stok perabotan Anda di sini. Klik <strong>+Stok</strong> jika baru kulakan, atau <strong>Edit</strong> untuk ubah harga & status.
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-4">
-                <div className="text-xs text-slate-500">Total SKU</div>
+                <div className="text-xs text-slate-500">Total Produk</div>
                 <div className="text-2xl font-bold mt-1">{counts.total}</div>
-              </div>
-              <div className="bg-white shadow-sm border border-emerald-200 rounded-xl p-4">
-                <div className="text-xs text-emerald-600">Listing (Aktif)</div>
-                <div className="text-2xl font-bold text-emerald-600 mt-1">{counts.listing}</div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  {counts.listing} Aktif • {counts.draft} Draft • {counts.notListing} Belum
+                </div>
               </div>
               <div className="bg-white shadow-sm border border-amber-200 rounded-xl p-4">
-                <div className="text-xs text-amber-600">Draft</div>
-                <div className="text-2xl font-bold text-amber-600 mt-1">{counts.draft}</div>
+                <div className="text-xs text-amber-600">Stok Menipis (&lt; 5 pcs)</div>
+                <div className="text-2xl font-bold text-amber-600 mt-1">
+                  {items.filter((i) => i.stok < 5).length}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  {items.filter((i) => i.stok <= 0).length} produk stok habis (0)
+                </div>
               </div>
               <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-4">
-                <div className="text-xs text-slate-500">Not Listing</div>
-                <div className="text-2xl font-bold text-slate-700 mt-1">{counts.notListing}</div>
+                <div className="text-xs text-slate-500">Nilai Aset Stok (Modal)</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  {rp(items.reduce((acc, i) => acc + i.modal * (i.stok ?? 0), 0))}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  Total {items.reduce((acc, i) => acc + (i.stok ?? 0), 0)} pcs di gudang
+                </div>
+              </div>
+              <div className="bg-white shadow-sm border border-emerald-200 rounded-xl p-4">
+                <div className="text-xs text-emerald-600">Total Uang Cair</div>
+                <div className="text-2xl font-bold text-emerald-600 mt-1">
+                  {rp(sales.reduce((acc, s) => acc + s.netSettlement, 0))}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  Dari {sales.length} transaksi tercatat
+                </div>
               </div>
             </div>
 
@@ -434,24 +854,26 @@ export default function SellerDashboard() {
               </button>
             </div>
 
-            <div className="overflow-x-auto bg-white shadow-sm border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto bg-white shadow-sm border border-slate-200 rounded-2xl">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-100 text-slate-700 text-xs uppercase">
+                <thead className="bg-slate-50/80 text-slate-500 text-[11px] font-semibold tracking-wider uppercase border-b border-slate-200">
                   <tr>
-                    <th className="px-4 py-3">SKU</th>
-                    <th className="px-4 py-3">Produk</th>
-                    <th className="px-4 py-3 text-right">Modal + Kemasan</th>
-                    <th className="px-4 py-3 text-right">Harga Jual</th>
-                    <th className="px-4 py-3 text-right">Diskon</th>
-                    <th className="px-4 py-3 text-right">Profit TikTok</th>
-                    <th className="px-4 py-3 text-right">Profit Tokped</th>
-                    <th className="px-4 py-3 text-center">Stok</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Aksi</th>
+                    <th className="px-4 py-3.5">Kode</th>
+                    <th className="px-4 py-3.5">Produk</th>
+                    <th className="px-4 py-3.5 text-right whitespace-nowrap">Modal + Packing</th>
+                    <th className="px-4 py-3.5 text-right whitespace-nowrap">Harga Jual</th>
+                    <th className="px-4 py-3.5 text-right">Diskon</th>
+                    <th className="px-4 py-3.5 text-right whitespace-nowrap">Untung TikTok</th>
+                    <th className="px-4 py-3.5 text-right whitespace-nowrap">Untung Tokped</th>
+                    <th className="px-4 py-3.5 text-center">Stok</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-4 py-3.5 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {filteredItems.map((item) => (
+                  {filteredItems
+                    .slice((invPage - 1) * PAGE_SIZE, invPage * PAGE_SIZE)
+                    .map((item) => (
                     <tr key={item.sku} className="hover:bg-slate-50">
                       <td className="px-4 py-3 font-mono text-xs text-emerald-600">
                         {item.sku}
@@ -472,16 +894,25 @@ export default function SellerDashboard() {
                       <td className="px-4 py-3 text-right text-sky-600">
                         {rp(item.profitTokped)}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
                         <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                             item.stok <= 0
-                              ? "bg-rose-100 text-rose-700"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
                               : item.stok < 5
-                              ? "bg-amber-100 text-amber-700"
-                              : "bg-slate-100 text-slate-700"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
                           }`}
                         >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              item.stok <= 0
+                                ? "bg-rose-500"
+                                : item.stok < 5
+                                ? "bg-amber-500"
+                                : "bg-emerald-500"
+                            }`}
+                          />
                           {item.stok} pcs
                         </span>
                       </td>
@@ -498,25 +929,84 @@ export default function SellerDashboard() {
                           {item.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => setEditing(item)}
-                          className="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700"
-                        >
-                          Edit
-                        </button>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setEditing(item)}
+                            className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => {
+                              setRestockItem(item);
+                              setRestockQty(10);
+                              setRestockNewModal(item.modal);
+                            }}
+                            className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold transition"
+                          >
+                            +Stok
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {filteredItems.length > PAGE_SIZE && (
+                <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/60 flex items-center justify-between text-xs">
+                  <span className="text-slate-500">
+                    Menampilkan {(invPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(invPage * PAGE_SIZE, filteredItems.length)} dari{" "}
+                    {filteredItems.length} barang
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={invPage <= 1}
+                      onClick={() => setInvPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition active:scale-95"
+                    >
+                      Sebelumnya
+                    </button>
+                    <span className="px-2 font-semibold text-slate-700">
+                      {invPage} / {Math.ceil(filteredItems.length / PAGE_SIZE)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={invPage >= Math.ceil(filteredItems.length / PAGE_SIZE)}
+                      onClick={() =>
+                        setInvPage((p) =>
+                          Math.min(Math.ceil(filteredItems.length / PAGE_SIZE), p + 1)
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition active:scale-95"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {/* TAB 2: CALCULATOR */}
         {tab === "calculator" && (
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-3 text-xs text-sky-800 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Hitung Harga Jual:</strong> Masukkan harga beli, biaya packing, dan untung yang Anda mau. Sistem otomatis menghitung harga jual aman agar tidak rugi di TikTok & Tokopedia.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFeeSettings(true)}
+                className="px-3 py-1.5 rounded-lg bg-white border border-sky-300 hover:bg-sky-100 text-sky-800 font-semibold whitespace-nowrap transition"
+              >
+                Atur Pajak & Potongan
+              </button>
+            </div>
+            <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-6 space-y-4">
               <h2 className="text-lg font-semibold">Input Produk & Target</h2>
               <div>
@@ -696,6 +1186,7 @@ export default function SellerDashboard() {
               })()}
             </div>
           </div>
+          </div>
         )}
 
         {/* TAB 3: ASSETS AUDIT */}
@@ -754,6 +1245,9 @@ export default function SellerDashboard() {
         {/* TAB 4: SALES */}
         {tab === "sales" && (
           <div className="space-y-6">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800">
+              <strong>Catatan Uang Masuk:</strong> Paste rincian pesanan dari TikTok Shop atau upload file CSV penjualan untuk melihat total uang bersih yang cair.
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white shadow-sm border border-slate-200 rounded-xl p-4">
                 <div className="text-xs text-slate-500">Total Transaksi</div>
@@ -783,17 +1277,37 @@ export default function SellerDashboard() {
               onSubmit={handleSaveSale}
               className="bg-white shadow-sm border border-slate-200 rounded-xl p-5 space-y-3"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">Input Settlement TikTok Shop</h2>
-                {sampleLog && (
-                  <button
-                    type="button"
-                    onClick={() => setRawSettlement(sampleLog)}
-                    className="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-700 text-emerald-600"
-                  >
-                    Muat Contoh log.txt
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  <label className="text-xs px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-medium cursor-pointer">
+                    Upload Screenshot
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleImageSalesUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  <label className="text-xs px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 font-medium cursor-pointer">
+                    Import CSV Massal
+                    <input
+                      type="file"
+                      accept=".csv"
+                      onChange={handleCsvSalesUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {sampleLog && (
+                    <button
+                      type="button"
+                      onClick={() => setRawSettlement(sampleLog)}
+                      className="text-xs px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-emerald-600"
+                    >
+                      Muat Contoh log.txt
+                    </button>
+                  )}
+                </div>
               </div>
               <textarea
                 rows={10}
@@ -906,6 +1420,124 @@ export default function SellerDashboard() {
             </div>
           </div>
         )}
+
+        {/* TAB 5: INFO POTONGAN PLATFORM */}
+        {tab === "fees" && (
+          <div className="space-y-6">
+            <div className="bg-slate-100 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-700">
+              <strong>Info Potongan Platform:</strong> Panduan lengkap tarif komisi & biaya admin terbaru untuk kategori <strong>Perlengkapan Rumah Tangga & Peralatan Dapur</strong> di TikTok Shop, Tokopedia, dan Shopee.
+            </div>
+
+            {/* Tabel Perbandingan Lengkap */}
+            <div className="bg-white shadow-sm border border-slate-200 rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200">
+                <h2 className="font-bold text-slate-900">Perbandingan Lengkap Potongan per Platform</h2>
+                <p className="text-xs text-slate-500">Semua persentase dihitung dari (Harga Asli - Diskon Penjual)</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                    <tr>
+                      <th className="px-5 py-3.5">Komponen Biaya</th>
+                      <th className="px-5 py-3.5 text-emerald-700">TikTok Shop</th>
+                      <th className="px-5 py-3.5 text-sky-700">Tokopedia</th>
+                      <th className="px-5 py-3.5 text-orange-700">Shopee (Non-Star / Star)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    <tr>
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">Komisi Platform Dasar</td>
+                      <td className="px-5 py-3.5">2,5% – 12%+ <span className="text-slate-400">(umumnya 10%)</span></td>
+                      <td className="px-5 py-3.5">8,0% – 10,2% <span className="text-slate-400">(Dapur: 4% – 8,5%)</span></td>
+                      <td className="px-5 py-3.5">6,5% – 10,0% <span className="text-slate-400">(umumnya 10%)</span></td>
+                    </tr>
+                    <tr>
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">Komisi Dinamis / Gratis Ongkir</td>
+                      <td className="px-5 py-3.5">6,0% – 8,0% <span className="text-slate-400">(Maks. Rp60.000/item)</span></td>
+                      <td className="px-5 py-3.5">8,0% <span className="text-slate-400">(Maks. Rp60.000/item)</span></td>
+                      <td className="px-5 py-3.5">Opsional (+4% jika ikut XTRA)</td>
+                    </tr>
+                    <tr>
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">Biaya Layanan Logistik</td>
+                      <td className="px-5 py-3.5 text-rose-600 font-medium">~8,81% <span className="text-slate-400">(sesuai log.txt)</span></td>
+                      <td className="px-5 py-3.5 text-slate-500">Mengikuti skema pengiriman</td>
+                      <td className="px-5 py-3.5 text-slate-500">Sudah termasuk / sesuai kurir</td>
+                    </tr>
+                    <tr>
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">Biaya Proses Pesanan</td>
+                      <td className="px-5 py-3.5 font-medium">Rp1.250 / transaksi</td>
+                      <td className="px-5 py-3.5 font-medium">Rp1.250 <span className="text-slate-400">(jika berlaku)</span></td>
+                      <td className="px-5 py-3.5 font-medium">~Rp1.250 / transaksi</td>
+                    </tr>
+                    <tr>
+                      <td className="px-5 py-3.5 font-semibold text-slate-800">Program Promo Tambahan</td>
+                      <td className="px-5 py-3.5 text-slate-600">GMV Max / Growth Xtra</td>
+                      <td className="px-5 py-3.5 text-slate-600">Power Merchant dilebur ke Reguler</td>
+                      <td className="px-5 py-3.5 text-slate-600">Gratis Ongkir XTRA / Cashback XTRA</td>
+                    </tr>
+                    <tr className="bg-slate-50/70">
+                      <td className="px-5 py-3.5 font-bold text-slate-900">Estimasi Total Potongan</td>
+                      <td className="px-5 py-3.5 font-bold text-emerald-700">~26,81% + Rp1.250</td>
+                      <td className="px-5 py-3.5 font-bold text-sky-700">~12% – 18%</td>
+                      <td className="px-5 py-3.5 font-bold text-orange-700">~10% – 14% + Rp1.250</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Rincian Sub-Kategori Prabotan & Simulasi */}
+            <div className="grid lg:grid-cols-2 gap-6">
+              <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-3">
+                <h3 className="font-bold text-slate-900">Tarif Komisi Dinamis per Sub-Kategori Prabotan</h3>
+                <div className="space-y-2 text-xs">
+                  {[
+                    { name: "Perlengkapan Rumah Tangga (Umum)", rate: "8,00%" },
+                    { name: "Peralatan Dapur (Wajan, Sutil, Gelas)", rate: "8,00%" },
+                    { name: "Tekstil & Perabot Rumah Tangga", rate: "8,00%" },
+                    { name: "Perbaikan Rumah / Perkakas", rate: "7,00% – 7,50%" },
+                    { name: "Furnitur", rate: "6,50%" },
+                    { name: "Alat Rumah Tangga Standar", rate: "6,00%" },
+                  ].map((cat) => (
+                    <div key={cat.name} className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg">
+                      <span className="text-slate-700 font-medium">{cat.name}</span>
+                      <span className="font-bold text-emerald-700">{cat.rate}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-3">
+                <h3 className="font-bold text-slate-900">Simulasi Cepat: Jual Barang Rp50.000</h3>
+                <p className="text-xs text-slate-500">Perkiraan uang bersih yang diterima sebelum dikurangi modal barang:</p>
+                <div className="space-y-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex justify-between items-center">
+                    <div>
+                      <div className="font-bold text-emerald-800">TikTok Shop (~26,81% + Rp1.250)</div>
+                      <div className="text-emerald-700">Potongan: -Rp14.655</div>
+                    </div>
+                    <div className="text-base font-bold text-emerald-800">Rp35.345</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex justify-between items-center">
+                    <div>
+                      <div className="font-bold text-sky-800">Tokopedia (~16,5%)</div>
+                      <div className="text-sky-700">Potongan: -Rp8.250</div>
+                    </div>
+                    <div className="text-base font-bold text-sky-800">Rp41.750</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 flex justify-between items-center">
+                    <div>
+                      <div className="font-bold text-orange-800">Shopee (14% + Rp1.250)</div>
+                      <div className="text-orange-700">Potongan: -Rp8.250</div>
+                    </div>
+                    <div className="text-base font-bold text-orange-800">Rp41.750</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        </div>
       </main>
 
       {/* Preview Asset & Info Modal */}
@@ -969,6 +1601,222 @@ export default function SellerDashboard() {
       {toastMsg && (
         <div className="fixed bottom-20 md:bottom-6 right-6 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-full shadow-lg">
           {toastMsg}
+        </div>
+      )}
+
+      {/* Fee & Tax Settings Modal */}
+      {showFeeSettings && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-md space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">Pengaturan Pajak & Potongan</h3>
+              <button
+                onClick={() => setShowFeeSettings(false)}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-slate-600">Preset Kategori Prabotan (Terbaru):</div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFeeSettings({
+                      tiktokPlatformPct: 10,
+                      tiktokDynamicPct: 8,
+                      tiktokLogisticsPct: 8.81,
+                      taxOtherPct: 0,
+                      tiktokFixedFee: 1250,
+                      tokpedPct: 16.5,
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium"
+                >
+                  TikTok (Rumah & Dapur)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFeeSettings({
+                      ...feeSettings,
+                      tokpedPct: 16.5,
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-medium"
+                >
+                  Tokopedia (8.5% + Dinamis 8%)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFeeSettings({
+                      ...feeSettings,
+                      tokpedPct: 14,
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-medium"
+                >
+                  Shopee (Admin 10% + XTRA 4%)
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Komisi Platform TikTok (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={feeSettings.tiktokPlatformPct}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, tiktokPlatformPct: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Komisi Dinamis (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={feeSettings.tiktokDynamicPct}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, tiktokDynamicPct: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Layanan Logistik (%)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={feeSettings.tiktokLogisticsPct}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, tiktokLogisticsPct: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Pajak / PPN & Lainnya (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={feeSettings.taxOtherPct}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, taxOtherPct: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Biaya Proses Tetap (Rp)</label>
+                <input
+                  type="number"
+                  value={feeSettings.tiktokFixedFee}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, tiktokFixedFee: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Potongan Tokopedia (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={feeSettings.tokpedPct}
+                  onChange={(e) => setFeeSettings({ ...feeSettings, tokpedPct: Number(e.target.value) })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={() => {
+                  setShowFeeSettings(false);
+                  showToast("Pengaturan pajak & potongan diterapkan!");
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-500 text-white font-semibold text-sm"
+              >
+                Terapkan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Asisten AI Button */}
+      <button
+        onClick={() => setAiOpen(!aiOpen)}
+        className="fixed bottom-20 md:bottom-6 right-6 z-40 px-4 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-lg flex items-center gap-2 transition"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        Asisten AI
+      </button>
+
+      {/* Asisten AI Drawer */}
+      {aiOpen && (
+        <div className="fixed bottom-32 md:bottom-20 right-6 z-50 w-[90vw] max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <div className="px-4 py-3 bg-emerald-500 text-white flex items-center justify-between">
+            <div>
+              <div className="font-bold text-sm">Asisten Toko AI</div>
+              <div className="text-[11px] text-emerald-100">Tanya stok, untung, atau buat deskripsi</div>
+            </div>
+            <button onClick={() => setAiOpen(false)} className="text-xs px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700">
+              Tutup
+            </button>
+          </div>
+          <div className="p-3 space-y-2 max-h-72 overflow-y-auto bg-slate-50 text-xs">
+            {aiMessages.length === 0 && (
+              <div className="space-y-2">
+                <p className="text-slate-500">Coba klik salah satu pertanyaan cepat:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "Barang apa yang paling untung?",
+                    "Cek stok yang menipis",
+                    "Buatkan deskripsi Wajan untuk TikTok",
+                  ].map((q) => (
+                    <button
+                      key={q}
+                      onClick={() => handleAskAi(q)}
+                      className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:bg-emerald-50 text-slate-700 text-left"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {aiMessages.map((m, idx) => (
+              <div
+                key={idx}
+                className={`p-2.5 rounded-xl whitespace-pre-wrap ${
+                  m.role === "user"
+                    ? "bg-emerald-500 text-white ml-6"
+                    : "bg-white border border-slate-200 text-slate-800 mr-6"
+                }`}
+              >
+                {m.text}
+              </div>
+            ))}
+            {aiLoading && <div className="text-slate-400 italic">AI sedang berpikir...</div>}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAskAi();
+            }}
+            className="p-2 border-t border-slate-200 bg-white flex gap-2"
+          >
+            <input
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Tanya apa saja..."
+              className="flex-1 bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              disabled={aiLoading}
+              className="px-3 py-1.5 rounded-full bg-emerald-500 text-white text-xs font-semibold"
+            >
+              Kirim
+            </button>
+          </form>
         </div>
       )}
 
@@ -1063,6 +1911,60 @@ export default function SellerDashboard() {
                 className="px-4 py-2 rounded-lg bg-emerald-500 text-white font-semibold text-sm"
               >
                 Simpan SKU
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Restock Modal */}
+      {restockItem && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={handleRestockSubmit}
+            className="bg-white border border-slate-200 rounded-xl p-6 w-full max-w-sm space-y-4"
+          >
+            <h3 className="text-lg font-bold">Restock: {restockItem.sku}</h3>
+            <p className="text-xs text-slate-500">{restockItem.nama}</p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Jumlah Masuk (pcs)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={restockQty}
+                  onChange={(e) => setRestockQty(Number(e.target.value))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Harga Modal Supplier Terbaru (Rp)
+                </label>
+                <input
+                  type="number"
+                  value={restockNewModal}
+                  onChange={(e) => setRestockNewModal(Number(e.target.value))}
+                  className="w-full bg-slate-50 border border-slate-200 rounded px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRestockItem(null)}
+                className="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-emerald-500 text-white font-semibold text-sm"
+              >
+                Simpan Restock
               </button>
             </div>
           </form>
