@@ -652,9 +652,9 @@ export default function SellerDashboard() {
               </div>
 
               {/* Visual Charts (Recharts) */}
-              <div className="grid lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
                 {/* Chart 1: Grouped Bar Chart Profit TikTok vs Tokopedia */}
-                <div className="lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+                <div className="col-span-2 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
                   <div>
                     <h2 className="font-semibold text-slate-900">Perbandingan Untung: TikTok vs Tokopedia</h2>
                     <p className="text-xs text-slate-500">Top 8 produk aktif dengan margin tertinggi</p>
@@ -685,7 +685,7 @@ export default function SellerDashboard() {
                 </div>
 
                 {/* Chart 2: Donut Chart Kesehatan Stok */}
-                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+                <div className="col-span-2 lg:col-span-1 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
                   <div>
                     <h2 className="font-semibold text-slate-900">Kesehatan Stok Gudang</h2>
                     <p className="text-xs text-slate-500">Distribusi {counts.total} produk</p>
@@ -720,8 +720,8 @@ export default function SellerDashboard() {
               </div>
 
               {/* Chart 3: Nilai Aset Modal per Produk & Ringkasan Uang Masuk */}
-              <div className="grid lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+                <div className="col-span-1 lg:col-span-2 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4">
                   <div>
                     <h2 className="font-semibold text-slate-900">Nilai Aset Stok Terbesar (Modal x Stok)</h2>
                     <p className="text-xs text-slate-500">Top 6 produk dengan nilai modal tertanam tertinggi</p>
@@ -745,7 +745,7 @@ export default function SellerDashboard() {
                   </div>
                 </div>
 
-                <div className="bg-white shadow-sm border border-slate-200 rounded-2xl p-5 space-y-4 flex flex-col justify-between">
+                <div className="col-span-1 bg-white shadow-sm border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="font-semibold text-slate-900">Tren Penjualan</h2>
